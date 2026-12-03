@@ -3,6 +3,7 @@ package com.kiran.gujaraticalendar
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -26,12 +27,18 @@ class MainActivity : AppCompatActivity() {
 
     private var currentYearMonth: YearMonth = YearMonth.now()
     private val today: LocalDate = LocalDate.now()
+    private var selectedDateData: GujaratiDate = PanchangHelper.getTodayGujaratiDate()
+    private var showDayChoghadiya: Boolean = true
 
     private lateinit var tvSelectedEngDate: TextView
     private lateinit var tvSelectedGujTithi: TextView
     private lateinit var tvSelectedSpecial: TextView
+    private lateinit var tvSunTimings: TextView
     private lateinit var tvMonthHeader: TextView
     private lateinit var rvCalendar: RecyclerView
+    private lateinit var llChoghadiyaContainer: LinearLayout
+    private lateinit var btnDayChoghadiya: Button
+    private lateinit var btnNightChoghadiya: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,8 +47,12 @@ class MainActivity : AppCompatActivity() {
         tvSelectedEngDate = findViewById(R.id.tv_selected_eng_date)
         tvSelectedGujTithi = findViewById(R.id.tv_selected_guj_tithi)
         tvSelectedSpecial = findViewById(R.id.tv_selected_special)
+        tvSunTimings = findViewById(R.id.tv_sun_timings)
         tvMonthHeader = findViewById(R.id.tv_month_header)
         rvCalendar = findViewById(R.id.rv_calendar)
+        llChoghadiyaContainer = findViewById(R.id.ll_choghadiya_container)
+        btnDayChoghadiya = findViewById(R.id.btn_day_choghadiya)
+        btnNightChoghadiya = findViewById(R.id.btn_night_choghadiya)
 
         rvCalendar.layoutManager = GridLayoutManager(this, 7)
 
@@ -55,23 +66,95 @@ class MainActivity : AppCompatActivity() {
             renderMonth()
         }
 
+        btnDayChoghadiya.setOnClickListener {
+            showDayChoghadiya = true
+            updateChoghadiyaTabs()
+            renderChoghadiyaList()
+        }
+
+        btnNightChoghadiya.setOnClickListener {
+            showDayChoghadiya = false
+            updateChoghadiyaTabs()
+            renderChoghadiyaList()
+        }
+
         findViewById<Button>(R.id.btn_pin_widget).setOnClickListener {
             requestPinHomeScreenWidget()
         }
 
-        updateSelectedCard(PanchangHelper.getTodayGujaratiDate())
+        updateSelectedCard(selectedDateData)
         renderMonth()
         refreshWidgets()
     }
 
     private fun updateSelectedCard(data: GujaratiDate) {
+        selectedDateData = data
         tvSelectedEngDate.text = "${data.gregorianDate} • ${data.vikramSamvat}"
         tvSelectedGujTithi.text = "${data.gujaratiMonth} ${data.paksha} ${data.tithi}"
+        tvSunTimings.text = "સૂર્યોદય: ${data.sunriseTime}  |  સૂર્યાસ્ત: ${data.sunsetTime}"
+
         if (data.festival != null) {
             tvSelectedSpecial.visibility = View.VISIBLE
             tvSelectedSpecial.text = "★ ${data.festival}"
         } else {
             tvSelectedSpecial.visibility = View.GONE
+        }
+
+        renderChoghadiyaList()
+    }
+
+    private fun updateChoghadiyaTabs() {
+        if (showDayChoghadiya) {
+            btnDayChoghadiya.setTextColor(Color.parseColor("#D84315"))
+            btnDayChoghadiya.setTypeface(null, Typeface.BOLD)
+            btnNightChoghadiya.setTextColor(Color.parseColor("#757575"))
+            btnNightChoghadiya.setTypeface(null, Typeface.NORMAL)
+        } else {
+            btnNightChoghadiya.setTextColor(Color.parseColor("#D84315"))
+            btnNightChoghadiya.setTypeface(null, Typeface.BOLD)
+            btnDayChoghadiya.setTextColor(Color.parseColor("#757575"))
+            btnDayChoghadiya.setTypeface(null, Typeface.NORMAL)
+        }
+    }
+
+    private fun renderChoghadiyaList() {
+        llChoghadiyaContainer.removeAllViews()
+        val targetPeriod = if (showDayChoghadiya) "દિવસ" else "રાત્રિ"
+        val slots = selectedDateData.choghadiyaList.filter { it.period == targetPeriod }
+
+        for (slot in slots) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(6, 8, 6, 8)
+            }
+
+            val color = when (slot.quality) {
+                "શુભ" -> Color.parseColor("#2E7D32")
+                "મધ્યમ" -> Color.parseColor("#1565C0")
+                else -> Color.parseColor("#C62828")
+            }
+
+            val tvName = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                text = "${slot.name} (${slot.quality})"
+                textSize = 14sp
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(color)
+            }
+
+            val tvTime = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                text = slot.timeRange
+                textSize = 13sp
+                setTextColor(Color.parseColor("#424242"))
+            }
+
+            row.addView(tvName)
+            row.addView(tvTime)
+            llChoghadiyaContainer.addView(row)
         }
     }
 
@@ -80,7 +163,6 @@ class MainActivity : AppCompatActivity() {
         tvMonthHeader.text = currentYearMonth.format(headerFormatter)
 
         val firstDayOfMonth = currentYearMonth.atDay(1)
-        // Sunday = 0, Monday = 1 ... Saturday = 6
         val startOffset = firstDayOfMonth.dayOfWeek.value % 7
         val daysInMonth = currentYearMonth.lengthOfMonth()
 
@@ -159,7 +241,9 @@ class MainActivity : AppCompatActivity() {
             } else {
                 holder.root.setBackgroundColor(Color.WHITE)
                 val isSunday = item.date.dayOfWeek.value == 7
-                holder.tvDayNumber.setTextColor(if (isSunday) Color.parseColor("#D32F2F") else Color.parseColor("#212121"))
+                holder.tvDayNumber.setTextColor(
+                    if (isSunday) Color.parseColor("#D32F2F") else Color.parseColor("#212121")
+                )
                 holder.tvDayTithi.setTextColor(
                     if (item.gujaratiDate.festival != null) Color.parseColor("#2E7D32")
                     else Color.parseColor("#616161")
