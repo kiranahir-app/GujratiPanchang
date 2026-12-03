@@ -14,14 +14,14 @@
         android:layout_height="wrap_content"
         android:text="03 Dec 2026"
         android:textColor="#FFE0B2"
-        android:textSize="12sp"
+        android:textSize="11sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/tv_gujarati_month"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="2dp"
         android:text="કારતક વદ"
         android:textColor="#FFFFFF"
         android:textSize="17sp"
@@ -31,9 +31,28 @@
         android:id="@+id/tv_tithi"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="1dp"
+        android:ellipsize="end"
+        android:maxLines="1"
         android:text="નોમ"
         android:textColor="#FFD54F"
-        android:textSize="16sp"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tv_active_choghadiya"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:background="#33000000"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingLeft="8dp"
+        android:paddingTop="2dp"
+        android:paddingRight="8dp"
+        android:paddingBottom="2dp"
+        android:text="અમૃત (શુભ) • 09:45 AM સુધી"
+        android:textColor="#A5D6A7"
+        android:textSize="11sp"
         android:textStyle="bold" />
 </LinearLayout>
