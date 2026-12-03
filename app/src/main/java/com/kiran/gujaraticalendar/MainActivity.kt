@@ -137,7 +137,7 @@ class MainActivity : AppCompatActivity() {
             val tvName = TextView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 text = "${slot.name} (${slot.quality})"
-                textSize = 14sp
+                textSize = 14f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(color)
             }
@@ -148,7 +148,7 @@ class MainActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
                 text = slot.timeRange
-                textSize = 13sp
+                textSize = 13f
                 setTextColor(Color.parseColor("#424242"))
             }
 
