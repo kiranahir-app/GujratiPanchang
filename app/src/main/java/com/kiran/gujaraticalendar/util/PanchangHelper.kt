@@ -1,14 +1,17 @@
 package com.kiran.gujaraticalendar.util
 
+import com.kiran.gujaraticalendar.model.ChoghadiyaSlot
 import com.kiran.gujaraticalendar.model.GujaratiDate
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.*
 
 object PanchangHelper {
 
-    // Rajkot, Gujarat coordinates
+    // Default coordinates: Rajkot, Gujarat
     private const val DEFAULT_LAT = 22.3039
     private const val DEFAULT_LON = 70.8022
     private const val IST_OFFSET_HOURS = 5.5
@@ -27,6 +30,35 @@ object PanchangHelper {
 
     private val GUJARATI_DIGITS = charArrayOf('૦', '૧', '૨', '૩', '૪', '૫', '૬', '૭', '૮', '૯')
 
+    // Choghadiya types & qualities
+    private const val UDV = "ઉદ્વેગ" // Bad
+    private const val CHL = "ચલ"    // Neutral/Good for travel
+    private const val LAB = "લાભ"   // Good
+    private const val AMR = "અમૃત"  // Best
+    private const val KAL = "કાળ"   // Bad
+    private const val SHU = "શુભ"   // Good
+    private const val ROG = "રોગ"   // Bad
+
+    private val DAY_CHOGHADIYA = mapOf(
+        DayOfWeek.SUNDAY    to listOf(UDV, CHL, LAB, AMR, KAL, SHU, ROG, UDV),
+        DayOfWeek.MONDAY    to listOf(AMR, KAL, SHU, ROG, UDV, CHL, LAB, AMR),
+        DayOfWeek.TUESDAY   to listOf(ROG, UDV, CHL, LAB, AMR, KAL, SHU, ROG),
+        DayOfWeek.WEDNESDAY to listOf(LAB, AMR, KAL, SHU, ROG, UDV, CHL, LAB),
+        DayOfWeek.THURSDAY  to listOf(SHU, ROG, UDV, CHL, LAB, AMR, KAL, SHU),
+        DayOfWeek.FRIDAY    to listOf(CHL, LAB, AMR, KAL, SHU, ROG, UDV, CHL),
+        DayOfWeek.SATURDAY  to listOf(KAL, SHU, ROG, UDV, CHL, LAB, AMR, KAL)
+    )
+
+    private val NIGHT_CHOGHADIYA = mapOf(
+        DayOfWeek.SUNDAY    to listOf(SHU, AMR, CHL, ROG, KAL, LAB, UDV, SHU),
+        DayOfWeek.MONDAY    to listOf(CHL, ROG, KAL, LAB, UDV, SHU, AMR, CHL),
+        DayOfWeek.TUESDAY   to listOf(KAL, LAB, UDV, SHU, AMR, CHL, ROG, KAL),
+        DayOfWeek.WEDNESDAY to listOf(UDV, SHU, AMR, CHL, ROG, KAL, LAB, UDV),
+        DayOfWeek.THURSDAY  to listOf(AMR, CHL, ROG, KAL, LAB, UDV, SHU, AMR),
+        DayOfWeek.FRIDAY    to listOf(ROG, KAL, LAB, UDV, SHU, AMR, CHL, ROG),
+        DayOfWeek.SATURDAY  to listOf(LAB, UDV, SHU, AMR, CHL, ROG, KAL, LAB)
+    )
+
     fun getTodayGujaratiDate(): GujaratiDate = getGujaratiDate(LocalDate.now())
 
     fun getGujaratiDate(
@@ -34,7 +66,10 @@ object PanchangHelper {
         lat: Double = DEFAULT_LAT,
         lon: Double = DEFAULT_LON
     ): GujaratiDate {
-        val sunriseUtHours = calculateSunriseUt(date, lat, lon)
+        val sunriseUtHours = calculateSunEventUt(date, lat, lon, isSunrise = true)
+        val sunsetUtHours = calculateSunEventUt(date, lat, lon, isSunrise = false)
+        val nextSunriseUtHours = calculateSunEventUt(date.plusDays(1), lat, lon, isSunrise = true)
+
         val jdSunrise = toJulianDay(date.year, date.monthValue, date.dayOfMonth, sunriseUtHours)
 
         val sunLon = solarTropicalLongitude(jdSunrise)
@@ -70,6 +105,13 @@ object PanchangHelper {
             date.year + 56
         }
 
+        val sunriseIst = (sunriseUtHours + IST_OFFSET_HOURS + 24.0) % 24.0
+        val sunsetIst = (sunsetUtHours + IST_OFFSET_HOURS + 24.0) % 24.0
+        val nextSunriseIst = (nextSunriseUtHours + IST_OFFSET_HOURS + 24.0) % 24.0
+
+        val choghadiyaList = buildChoghadiyaList(date.dayOfWeek, sunriseIst, sunsetIst, nextSunriseIst)
+        val festival = getGujaratiFestival(date, monthIndex, tithiNumber, isAdhik)
+
         val formattedEngDate = date.format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH))
 
         return GujaratiDate(
@@ -78,16 +120,154 @@ object PanchangHelper {
             paksha = paksha,
             tithi = tithiName,
             vikramSamvat = "વિ.સં. ${toGujaratiDigits(vsYear)}",
-            festival = getSpecialDayTag(tithiNumber)
+            festival = festival,
+            sunriseTime = formatHoursTo12h(sunriseIst),
+            sunsetTime = formatHoursTo12h(sunsetIst),
+            choghadiyaList = choghadiyaList
         )
     }
 
-    private fun getSpecialDayTag(tithiNumber: Int): String? = when (tithiNumber) {
-        11, 26 -> "એકાદશી"
-        15 -> "પૂનમ"
-        30 -> "અમાસ"
-        4, 19 -> "ચોથ"
-        else -> null
+    private fun getGujaratiFestival(
+        date: LocalDate,
+        monthIndex: Int,
+        tithiNumber: Int,
+        isAdhik: Boolean
+    ): String? {
+        val tags = mutableListOf<String>()
+
+        // 1. Fixed Solar / National & State Holidays
+        when (date.monthValue to date.dayOfMonth) {
+            1 to 14 -> tags.add("ઉત્તરાયણ (મકરસંક્રાંતિ)")
+            1 to 15 -> tags.add("વાસી ઉત્તરાયણ")
+            1 to 26 -> tags.add("પ્રજાસત્તાક દિન")
+            5 to 1  -> tags.add("ગુજરાત સ્થાપના દિન")
+            8 to 15 -> tags.add("સ્વાતંત્ર્ય દિન")
+            10 to 2 -> tags.add("ગાંધી જયંતિ")
+        }
+
+        // 2. Lunar Panchang Festivals (skip major festivals in Adhik Maas)
+        if (!isAdhik) {
+            val lunarFestival = when (monthIndex to tithiNumber) {
+                // Chaitra (0)
+                0 to 1 -> "ચેટીચાંદ / ગુડી પડવો"
+                0 to 9 -> "રામ નવમી"
+                0 to 15 -> "હનુમાન જયંતિ"
+                // Vaishakh (1)
+                1 to 3 -> "અખાત્રીજ (અક્ષય તૃતીયા)"
+                // Jeth (2)
+                2 to 11 -> "ભીમ અગિયારસ"
+                // Ashadh (3)
+                3 to 2 -> "રથયાત્રા"
+                3 to 11 -> "દેવપોઢી એકાદશી"
+                3 to 15 -> "ગુરુ પૂર્ણિમા"
+                // Shravan (4)
+                4 to 5 -> "નાગ પાંચમ"
+                4 to 15 -> "રક્ષાબંધન"
+                4 to 22 -> "શીતળા સાતમ"
+                4 to 23 -> "જન્માષ્ટમી"
+                // Bhadarvo (5)
+                5 to 4 -> "ગણેશ ચતુર્થી"
+                5 to 14 -> "અનંત ચૌદશ"
+                // Aso (6)
+                6 to 1 -> "નવરાત્રી પ્રારંભ"
+                6 to 8 -> "દુર્ગાષ્ટમી"
+                6 to 10 -> "દશેરા (વિજયાદશમી)"
+                6 to 15 -> "શરદ પૂનમ"
+                6 to 28 -> "ધનતેરસ"
+                6 to 29 -> "કાળી ચૌદશ"
+                6 to 30 -> "દિવાળી"
+                // Kartak (7)
+                7 to 1 -> "બેસતું વર્ષ (નૂતન વર્ષ)"
+                7 to 2 -> "ભાઈબીજ"
+                7 to 5 -> "લાભ પાંચમ"
+                7 to 11 -> "દેવઉઠી એકાદશી"
+                7 to 15 -> "દેવ દિવાળી"
+                // Maha (10)
+                10 to 5 -> "વસંત પંચમી"
+                10 to 29 -> "મહા શિવરાત્રી"
+                // Phagan (11)
+                11 to 15 -> "હોળી"
+                11 to 16 -> "ધૂળેટી"
+                else -> null
+            }
+            if (lunarFestival != null) tags.add(lunarFestival)
+        }
+
+        // 3. Monthly Recurring Tithis (if no major festival already covers it)
+        if (tags.isEmpty()) {
+            when (tithiNumber) {
+                11, 26 -> tags.add("એકાદશી")
+                15 -> tags.add("પૂનમ")
+                30 -> tags.add("અમાસ")
+                4, 19 -> tags.add("સંકષ્ટ / વિનાયક ચોથ")
+            }
+        }
+
+        return if (tags.isEmpty()) null else tags.joinToString(" • ")
+    }
+
+    private fun buildChoghadiyaList(
+        dayOfWeek: DayOfWeek,
+        sunriseIst: Double,
+        sunsetIst: Double,
+        nextSunriseIst: Double
+    ): List<ChoghadiyaSlot> {
+        val result = mutableListOf<ChoghadiyaSlot>()
+
+        // Day Choghadiya (Sunrise to Sunset divided by 8)
+        val dayDuration = if (sunsetIst >= sunriseIst) sunsetIst - sunriseIst else (sunsetIst + 24.0) - sunriseIst
+        val dayStep = dayDuration / 8.0
+        val dayNames = DAY_CHOGHADIYA[dayOfWeek] ?: emptyList()
+
+        for (i in 0 until 8) {
+            val start = sunriseIst + i * dayStep
+            val end = start + dayStep
+            val name = dayNames[i]
+            result.add(
+                ChoghadiyaSlot(
+                    period = "દિવસ",
+                    name = name,
+                    timeRange = "${formatHoursTo12h(start)} - ${formatHoursTo12h(end)}",
+                    quality = getChoghadiyaQuality(name)
+                )
+            )
+        }
+
+        // Night Choghadiya (Sunset to Next Sunrise divided by 8)
+        val nightDuration = ((nextSunriseIst + 24.0) - sunsetIst) % 24.0
+        val nightStep = nightDuration / 8.0
+        val nightNames = NIGHT_CHOGHADIYA[dayOfWeek] ?: emptyList()
+
+        for (i in 0 until 8) {
+            val start = (sunsetIst + i * nightStep) % 24.0
+            val end = (start + nightStep) % 24.0
+            val name = nightNames[i]
+            result.add(
+                ChoghadiyaSlot(
+                    period = "રાત્રિ",
+                    name = name,
+                    timeRange = "${formatHoursTo12h(start)} - ${formatHoursTo12h(end)}",
+                    quality = getChoghadiyaQuality(name)
+                )
+            )
+        }
+
+        return result
+    }
+
+    private fun getChoghadiyaQuality(name: String): String = when (name) {
+        AMR, SHU, LAB -> "શુભ"
+        CHL -> "મધ્યમ"
+        else -> "અશુભ"
+    }
+
+    private fun formatHoursTo12h(hoursDecimal: Double): String {
+        val normalized = (hoursDecimal + 24.0) % 24.0
+        val totalMinutes = round(normalized * 60.0).toInt() % (24 * 60)
+        val h = totalMinutes / 60
+        val m = totalMinutes % 60
+        val time = LocalTime.of(h, m)
+        return time.format(DateTimeFormatter.ofPattern("hh:mm a", Locale.ENGLISH))
     }
 
     private fun toGujaratiDigits(number: Int): String =
@@ -156,10 +336,11 @@ object PanchangHelper {
         return jd
     }
 
-    private fun calculateSunriseUt(date: LocalDate, lat: Double, lon: Double): Double {
+    private fun calculateSunEventUt(date: LocalDate, lat: Double, lon: Double, isSunrise: Boolean): Double {
         val n = date.dayOfYear.toDouble()
         val lngHour = lon / 15.0
-        val t = n + ((6.0 - lngHour) / 24.0)
+        val approxHour = if (isSunrise) 6.0 else 18.0
+        val t = n + ((approxHour - lngHour) / 24.0)
         val m = (0.9856 * t) - 3.289
         val l = normalizeDeg(m + (1.916 * sin(Math.toRadians(m))) + (0.020 * sin(Math.toRadians(2 * m))) + 282.634)
         var ra = normalizeDeg(Math.toDegrees(atan(0.91764 * tan(Math.toRadians(l)))))
@@ -172,9 +353,13 @@ object PanchangHelper {
         val cosH = (cos(Math.toRadians(90.833)) - (sinDec * sin(Math.toRadians(lat)))) /
                 (cosDec * cos(Math.toRadians(lat)))
 
-        if (cosH > 1.0 || cosH < -1.0) return 6.0 - IST_OFFSET_HOURS
+        if (cosH > 1.0 || cosH < -1.0) return approxHour - IST_OFFSET_HOURS
 
-        val h = (360.0 - Math.toDegrees(acos(cosH))) / 15.0
+        val h = if (isSunrise) {
+            (360.0 - Math.toDegrees(acos(cosH))) / 15.0
+        } else {
+            Math.toDegrees(acos(cosH)) / 15.0
+        }
         val localMeanTime = h + ra - (0.06571 * t) - 6.622
         return (localMeanTime - lngHour + 24.0) % 24.0
     }
