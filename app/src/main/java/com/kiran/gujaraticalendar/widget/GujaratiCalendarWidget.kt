@@ -45,7 +45,13 @@ class GujaratiCalendarWidget : AppWidgetProvider() {
 
             views.setTextViewText(R.id.tv_gregorian_date, todayData.gregorianDate)
             views.setTextViewText(R.id.tv_gujarati_month, "${todayData.gujaratiMonth} ${todayData.paksha}")
-            views.setTextViewText(R.id.tv_tithi, todayData.tithi)
+
+            val tithiLine = if (todayData.festival != null) {
+                "${todayData.tithi} • ${todayData.festival}"
+            } else {
+                todayData.tithi
+            }
+            views.setTextViewText(R.id.tv_tithi, tithiLine)
 
             val intent = Intent(context, MainActivity::class.java)
             val pendingIntent = PendingIntent.getActivity(
